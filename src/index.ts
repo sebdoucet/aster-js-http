@@ -5,3 +5,4 @@ export * from "./handlers/configure-request-handler";
 export * from "./handlers/timeout-request-handler";
 export * from "./http-body";
 export * from "./http-client";
+export * from "./url";
