@@ -1,0 +1,50 @@
+# @aster-js/http
+
+> Composable TypeScript HTTP client built on the Fetch API, `IRequestHandler` delegating middleware pipelines, `@aster-js/async` `AbortToken` cancellation, lazy `HttpBody` wrappers, and the `url` tagged template literal.
+
+## Core Mental Model
+
+- **Delegating Handler Pipeline (LIFO Wrapping)**: `HttpClient` starts with a root `IRequestHandler` (default: `RequestHandler`, which calls global `fetch` with `token.signal`). Each `.use(HandlerCtor, ...args)` or `.configure(fn)` wraps the *current* handler, so the **last** registered handler is outermost and executes **first** on each request.
+- **Cancellation via `AbortToken`**: `RequestOptions` is `Omit<RequestInit, "signal">`; cancellation flows explicitly via the third `token: AbortToken` argument (defaulting to `AbortToken.none`), allowing handlers like `TimeoutRequestHandler` to link child tokens with `AbortToken.create(token)`.
+- **URL Resolution & Safe Encoding**: `HttpClient` resolves every `string` URI with `new URL(uri, baseAddress)` (or `new URL(uri)` when `baseAddress` is omitted — relative strings throw without `baseAddress`). Use the `url` tagged template literal to safely encode path/query parameters while preserving `URLSearchParams`.
+- **Bodies & Headers**: `HttpClient.fetch()` merges `{ ...defaultHeaders, ...headers }` and, when `body` is provided, sets `headers["Content-Type"] = body.contentType` and evaluates `body.content()`. `ConfigureRequestHandler` runs afterward and can mutate `options`.
+- **Async Handler `init()`**: Handlers defining `init(token)` are started immediately by `TaskController` when registered on `HttpClient` and awaited before any request runs.
+
+## Quick Start
+
+```ts
+import {
+    HttpClient,
+    HttpBody,
+    TimeoutRequestHandler,
+    url
+} from "@aster-js/http";
+import { AbortToken } from "@aster-js/async";
+
+const client = new HttpClient({
+    baseAddress: "https://api.example.com/v1/",
+    defaultHeaders: { Accept: "application/json" }
+})
+    .use(TimeoutRequestHandler, 10_000)
+    .configure(async options => {
+        options.headers = {
+            ...options.headers,
+            Authorization: "Bearer token"
+        };
+    });
+
+const params = new URLSearchParams({ q: "hello world" });
+const res = await client.get(url`items/${"a/b"}?${params}`, null, AbortToken.none);
+const data = await res.json();
+
+await client.post(url`items`, HttpBody.json({ title: "New Item" }));
+```
+
+## AI & Master Reference
+
+- [AGENTS.md](./AGENTS.md): Complete, self-contained AI coding-agent reference covering every exported symbol, exact TypeScript signatures, LIFO pipeline semantics, URL/header/body rules, built-in handlers, cancellation, testing, and common pitfalls.
+
+## Documentation Guides
+
+- [HttpClient, HttpBody & `url`](./doc/http-client-and-url.md): Client setup, `baseAddress` resolution, header merging, `HttpBody`, `get`/`post`/`put`/`delete`/`fetch`, `AbortToken` cancellation, unit-test stubs, and the `url` tagged template literal.
+- [Request Handlers & Pipeline](./doc/request-handlers.md): `IRequestHandler`, `RequestHandler`, `DelegatingRequestHandler`, LIFO wrapping order, async `init()`, `ConfigureRequestHandler`, `TimeoutRequestHandler`, `CacheRequestHandler`, and custom middleware authoring.
